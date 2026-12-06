@@ -1,0 +1,206 @@
+import type { ContinuityBible, DirectorScene } from '../types';
+
+export const DEFAULT_CONTINUITY_BIBLE: ContinuityBible = {
+  projectTitle: 'Solstice in Rain',
+  artistName: 'Maren Vale',
+  bpm: 92,
+  protagonistLock:
+    'Female vocalist in her late 20s, damp dark hair swept back, expressive dark eyes, vintage brushed-steel microphone.',
+  wardrobeLock:
+    'Structured charcoal double-breasted wool coat over matte black mock-neck and dark tailored trousers.',
+  lightingAndLens:
+    '35mm anamorphic prime, subtle organic film grain, midnight-slate cool ambient light balanced against warm 2700K sodium amber practicals.',
+  colorPalette: 'Midnight slate blue, wet concrete charcoal, warm sodium amber highlights.',
+};
+
+export const SAMPLE_MUSIC_VIDEO_SCENES: DirectorScene[] = [
+  {
+    id: 'scene-01',
+    sceneNumber: 1,
+    title: 'Rooftop Rain Overture',
+    setting: 'EXT',
+    location: 'Harbor Concrete Rooftop',
+    timeOfDay: 'MIDNIGHT',
+    startAsset: {
+      url: '/src/assets/images/clip01_start_rooftop_1796449018213.jpg',
+      mimeType: 'image/jpeg',
+      kind: 'image',
+      name: 'scene_01_start.jpg',
+    },
+    landingAsset: {
+      url: '/src/assets/images/clip01_landing_closeup_1796449019221.jpg',
+      mimeType: 'image/jpeg',
+      kind: 'image',
+      name: 'scene_01_landing.jpg',
+    },
+    previewVideo: null,
+    startPrompt:
+      'Wide establishing anamorphic frame of the vocalist in a structured charcoal wool coat standing alone on a rain-slicked concrete rooftop overlooking distant harbor lights under cool midnight slate skies.',
+    connectionPrompt:
+      'Uninterrupted slow dolly push-in across wet concrete puddles as fine mist catches warm amber sodium backlight; she raises the brushed-steel microphone and delivers the opening chorus line directly on beat.',
+    landingPrompt:
+      'Intimate medium close-up of the vocalist in profile on the rainy rooftop, water droplets glistening on her collarbone, warm amber streetlight rimming her hair as she sings into the vintage steel mic.',
+    startPromptSource: 'manifest',
+    connectionPromptSource: 'manifest',
+    landingPromptSource: 'manifest',
+    startFrameFilename: 'scene_01_start.jpg',
+    landingFrameFilename: 'scene_01_landing.jpg',
+    cameraMovement: 'Slow Dolly Push-In',
+    durationSeconds: 5,
+    aspectRatio: '16:9',
+    renderModel: 'Omni 1.2 Flash',
+    audioCue: '"Every harbor light still calls your name across the rain..."',
+    lipSync: true,
+    transition: {
+      type: 'Cross Dissolve',
+      outgoingDirection: 'Camera glides past her shoulder into blurred amber harbor bokeh',
+      incomingDirection: 'Dissolves into cool blue concrete symmetry down a quiet corridor',
+    },
+    approved: true,
+    status: 'ready',
+  },
+  {
+    id: 'scene-02',
+    sceneNumber: 2,
+    title: 'Brutalist Corridor Descent',
+    setting: 'INT',
+    location: 'Concrete Studio Hallway',
+    timeOfDay: 'NIGHT',
+    startAsset: {
+      url: '/src/assets/images/clip02_start_corridor_1796449019516.jpg',
+      mimeType: 'image/jpeg',
+      kind: 'image',
+      name: 'scene_02_start.jpg',
+    },
+    landingAsset: {
+      url: '/src/assets/images/clip02_landing_stage_1796449021250.jpg',
+      mimeType: 'image/jpeg',
+      kind: 'image',
+      name: 'scene_02_landing.jpg',
+    },
+    previewVideo: null,
+    startPrompt:
+      'Symmetrical wide rear shot down a rain-misted brutalist concrete hallway illuminated by tall clerestory moonlight; the vocalist in her charcoal wool coat walks steadily away from camera in silhouette.',
+    connectionPrompt:
+      'Steadicam tracks smoothly forward behind her at shoulder height as she crosses the doorway threshold into darkness, swinging around 120 degrees as an overhead tungsten spotlight ignites through atmospheric haze.',
+    landingPrompt:
+      'Dramatic low-angle medium shot inside a cavernous dark soundstage as a single warm tungsten spotlight beam illuminates the vocalist mid-belt, charcoal coat catching golden haze.',
+    startPromptSource: 'manifest',
+    connectionPromptSource: 'manifest',
+    landingPromptSource: 'manifest',
+    startFrameFilename: 'scene_02_start.jpg',
+    landingFrameFilename: 'scene_02_landing.jpg',
+    cameraMovement: 'Steadicam Tracking',
+    durationSeconds: 8,
+    aspectRatio: '16:9',
+    renderModel: 'Omni 1.2 Pro',
+    audioCue: '"Hold the silence till the walls give way!"',
+    lipSync: true,
+    transition: {
+      type: 'Match Cut',
+      outgoingDirection: 'Tungsten flare blooms across right frame edge on snare hit',
+      incomingDirection: 'Flare resolves onto spinning vinyl platter under warm desk lamp',
+    },
+    approved: true,
+    status: 'ready',
+  },
+  {
+    id: 'scene-03',
+    sceneNumber: 3,
+    title: 'Analog Tape Interlude',
+    setting: 'INT',
+    location: 'Control Room Console',
+    timeOfDay: 'NIGHT',
+    startAsset: null,
+    landingAsset: null,
+    previewVideo: null,
+    startPrompt:
+      'Tight macro framing of brushed-steel VU meters and spinning quarter-inch reel-to-reel tape glowing amber inside a darkened studio control room.',
+    connectionPrompt:
+      'Slow horizontal rack focus and subtle handheld pullback revealing the vocalist seated behind the mixing console watching rain streak across the control room glass; purely instrumental stillness.',
+    landingPrompt:
+      'Medium two-plane composition through wet studio glass showing the vocalist resting her chin on her hand beside glowing console faders while blue rain reflections ripple across her coat.',
+    startPromptSource: 'manifest',
+    connectionPromptSource: 'manifest',
+    landingPromptSource: 'manifest',
+    cameraMovement: 'Slow Pullback',
+    durationSeconds: 5,
+    aspectRatio: '2.39:1',
+    renderModel: 'Omni 1.2 Flash',
+    audioCue: 'Sub-bass swell with analog tape hiss and distant cello harmonics',
+    lipSync: false,
+    transition: {
+      type: 'Whip Pan',
+      outgoingDirection: 'Horizontal whip pan left streaking reflections across studio glass',
+      incomingDirection: 'Whip pan decelerates onto vocalist spinning under rooftop rain',
+    },
+    approved: false,
+    status: 'idle',
+  },
+  {
+    id: 'scene-04',
+    sceneNumber: 4,
+    title: 'Chorus Storm Orbit',
+    setting: 'EXT',
+    location: 'Harbor Concrete Rooftop',
+    timeOfDay: 'MIDNIGHT',
+    startAsset: null,
+    landingAsset: null,
+    previewVideo: null,
+    startPrompt:
+      'Low-angle medium shot of the vocalist planted center-frame on the flooded rooftop, rain streaking diagonally through dual amber and cobalt rim lights.',
+    connectionPrompt:
+      'Sweeping 180-degree orbital camera move circling smoothly around her as wind lifts the hem of her charcoal wool coat and she leans forward delivering the climactic chorus with full vocal intensity.',
+    landingPrompt:
+      'Reverse wide silhouette of the vocalist facing the luminous city skyline across the harbor, dramatic lens halo behind her shoulders, rain mist glowing gold.',
+    startPromptSource: 'manifest',
+    connectionPromptSource: 'manifest',
+    landingPromptSource: 'manifest',
+    cameraMovement: 'Sweeping Orbital Move',
+    durationSeconds: 8,
+    aspectRatio: '16:9',
+    renderModel: 'Veo 3.1',
+    audioCue: '"We burn brighter when the tide comes in—don’t let the night go dark!"',
+    lipSync: true,
+    transition: {
+      type: 'Fade to Black',
+      outgoingDirection: 'Camera cranes upward into midnight rain cloud as sodium key dims',
+      incomingDirection: 'Final fade to pure obsidian black on trailing piano reverb',
+    },
+    approved: false,
+    status: 'idle',
+  },
+];
+
+export function createBlankScene(nextNumber: number): DirectorScene {
+  return {
+    id: `scene-${Date.now()}-${nextNumber}`,
+    sceneNumber: nextNumber,
+    title: `New Scene ${nextNumber}`,
+    setting: 'EXT',
+    location: 'Location Unspecified',
+    timeOfDay: 'NIGHT',
+    startAsset: null,
+    landingAsset: null,
+    previewVideo: null,
+    startPrompt: '',
+    connectionPrompt: '',
+    landingPrompt: '',
+    startPromptSource: 'user',
+    connectionPromptSource: 'user',
+    landingPromptSource: 'user',
+    cameraMovement: 'Slow Dolly Push-In',
+    durationSeconds: 5,
+    aspectRatio: '16:9',
+    renderModel: 'Omni 1.2 Flash',
+    audioCue: '',
+    lipSync: false,
+    transition: {
+      type: 'Cross Dissolve',
+      outgoingDirection: '',
+      incomingDirection: '',
+    },
+    approved: false,
+    status: 'idle',
+  };
+}

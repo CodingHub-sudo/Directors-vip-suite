@@ -1,0 +1,665 @@
+/* ==========================================================================
+   DIRECTOR CUT STUDIO — HARDWARE-GRADE TITANIUM, CARBON & OBSIDIAN GLASS CSS
+   ========================================================================== */
+
+:root {
+  --bg-midnight-core: #090d16;
+  --bg-midnight-glow: radial-gradient(
+    circle at 58% 35%,
+    rgba(30, 88, 178, 0.22) 0%,
+    rgba(11, 17, 30, 0.92) 55%,
+    #070a11 100%
+  );
+  --titanium-bar: linear-gradient(180deg, #343942 0%, #242830 50%, #1b1e24 100%);
+  --titanium-btn: linear-gradient(180deg, #3c424d 0%, #272b33 100%);
+  --titanium-btn-hover: linear-gradient(180deg, #474f5c 0%, #2f343e 100%);
+  --titanium-border-top: rgba(255, 255, 255, 0.22);
+  --titanium-border-side: rgba(255, 255, 255, 0.09);
+  --titanium-border-bottom: rgba(0, 0, 0, 0.65);
+
+  --carbon-surface:
+    radial-gradient(circle at 25% 25%, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 75% 75%, rgba(0, 0, 0, 0.45) 1px, transparent 1px),
+    linear-gradient(145deg, #161920 0%, #0f1217 100%);
+  --carbon-size: 6px 6px, 6px 6px, 100% 100%;
+
+  --glass-panel: linear-gradient(
+    180deg,
+    rgba(24, 29, 40, 0.78) 0%,
+    rgba(14, 17, 24, 0.88) 100%
+  );
+  --glass-well: rgba(8, 11, 17, 0.82);
+  --glass-blur: blur(18px);
+
+  --led-amber: #f59e0b;
+  --led-amber-glow: rgba(245, 158, 11, 0.35);
+  --led-sapphire: #3b82f6;
+  --led-sapphire-glow: rgba(59, 130, 246, 0.42);
+  --led-emerald: #10b981;
+  --led-emerald-glow: rgba(16, 185, 129, 0.35);
+  --led-error: #f87171;
+
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --radius-shell: 10px;
+  --radius-card: 8px;
+  --radius-control: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: var(--text-primary);
+  background-color: var(--bg-midnight-core);
+  background-image: var(--bg-midnight-glow);
+  -webkit-font-smoothing: antialiased;
+}
+
+.dcs-app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.titanium-grain {
+  position: relative;
+  background: var(--titanium-bar);
+  border-top: 1px solid var(--titanium-border-top);
+  border-left: 1px solid var(--titanium-border-side);
+  border-right: 1px solid var(--titanium-border-side);
+  border-bottom: 1px solid var(--titanium-border-bottom);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.titanium-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  border-radius: inherit;
+}
+
+/* ==========================================================================
+   TOP HEADER BAR & BUTTONS
+   ========================================================================== */
+.dcs-topbar {
+  min-height: 56px;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 10;
+}
+
+.dcs-topbar-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.dcs-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dcs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--titanium-btn);
+  border-radius: var(--radius-control);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.75);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.dcs-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.dcs-btn:hover:not(:disabled) {
+  background: var(--titanium-btn-hover);
+  border-color: rgba(59, 130, 246, 0.45);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.22);
+}
+
+.dcs-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.dcs-btn-primary {
+  border-color: rgba(59, 130, 246, 0.55);
+  box-shadow: inset 0 1px 0 rgba(147, 197, 253, 0.25), 0 0 14px rgba(59, 130, 246, 0.24);
+}
+
+/* ==========================================================================
+   EMPTY STATE & TWO-COLUMN WORKSPACE
+   ========================================================================== */
+.dcs-empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.dcs-empty-card {
+  max-width: 420px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.dcs-workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 45fr 55fr;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.dcs-col-left,
+.dcs-col-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   LEFT COLUMN: OPTICAL MONITOR, TECHNICAL CONFIG & TRANSITION CARD
+   ========================================================================== */
+.dcs-monitor-shell {
+  border-radius: var(--radius-shell);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dcs-preview-tabs {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(10, 13, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.dcs-preview-tab {
+  padding: 3px 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dcs-preview-tab.active {
+  color: #ffffff;
+  background: rgba(59, 130, 246, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.55);
+}
+
+/* Optical Monitor Letterbox Container */
+.dcs-viewport-16x9 {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #04060a;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+
+/* Aspect-accurate inner composition boundary */
+.dcs-composition-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000000;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.dcs-composition-frame[data-aspect="16:9"] {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.dcs-composition-frame[data-aspect="9:16"] {
+  height: 100%;
+  width: auto;
+  aspect-ratio: 9 / 16;
+}
+
+.dcs-composition-frame[data-aspect="2.39:1"] {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.39 / 1;
+}
+
+.dcs-viewport-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.dcs-viewport-empty,
+.dcs-viewport-error {
+  padding: 10px;
+  text-align: center;
+  font-size: 0.76rem;
+}
+
+.dcs-viewport-empty {
+  color: var(--text-muted);
+}
+
+.dcs-viewport-error {
+  color: var(--led-error);
+  overflow-wrap: anywhere;
+  background: rgba(127, 29, 29, 0.25);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.45);
+}
+
+.dcs-media-alert {
+  font-size: 0.74rem;
+  color: var(--led-error);
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: rgba(127, 29, 29, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+
+.dcs-transport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+.dcs-transport-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dcs-timecode {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.03em;
+}
+
+/* Forged Carbon Technical & Transition Trays */
+.dcs-carbon-card {
+  background-color: #12151c;
+  background-image: var(--carbon-surface);
+  background-size: var(--carbon-size);
+  border-radius: var(--radius-card);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.8);
+  padding: 13px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.dcs-card-heading {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 10px;
+}
+
+.dcs-tech-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 0.7fr 0.8fr 1.2fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dcs-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dcs-field-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.dcs-input,
+.dcs-select {
+  height: 30px;
+  width: 100%;
+  padding: 0 10px;
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  color: var(--text-primary);
+  background: var(--glass-well);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 5px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dcs-input:focus,
+.dcs-select:focus {
+  border-color: var(--led-sapphire);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.dcs-audio-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.dcs-checkbox-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  font-size: 0.76rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dcs-transition-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.05fr 1.05fr;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   RIGHT COLUMN: CLIP NAVIGATOR & A • B • C SHOT-BRIDGE CARDS
+   ========================================================================== */
+.dcs-clip-header {
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dcs-clip-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 275px;
+  min-width: 0;
+}
+
+.dcs-clip-picker {
+  flex: 1 1 130px;
+  min-width: 75px;
+  max-width: 190px;
+}
+
+.dcs-clip-title-input {
+  min-width: 110px;
+  flex: 1;
+}
+
+.dcs-clip-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dcs-bridge-card {
+  position: relative;
+  background: var(--glass-panel);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 13px 15px 15px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.dcs-bridge-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18%;
+  right: 18%;
+  height: 2px;
+  border-radius: 999px;
+}
+
+.dcs-stage-start::after {
+  background: linear-gradient(90deg, transparent, var(--led-amber), transparent);
+  box-shadow: 0 0 16px 2px var(--led-amber-glow);
+}
+
+.dcs-stage-connection {
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.dcs-stage-connection::after {
+  background: linear-gradient(90deg, transparent, var(--led-sapphire), transparent);
+  box-shadow: 0 0 18px 2px var(--led-sapphire-glow);
+}
+
+.dcs-stage-landing::after {
+  background: linear-gradient(90deg, transparent, var(--led-emerald), transparent);
+  box-shadow: 0 0 16px 2px var(--led-emerald-glow);
+}
+
+.dcs-stage-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dcs-led-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.dcs-led-amber {
+  background: var(--led-amber);
+  box-shadow: 0 0 10px var(--led-amber);
+}
+
+.dcs-led-sapphire {
+  background: var(--led-sapphire);
+  box-shadow: 0 0 10px var(--led-sapphire);
+}
+
+.dcs-led-emerald {
+  background: var(--led-emerald);
+  box-shadow: 0 0 10px var(--led-emerald);
+}
+
+.dcs-stage-body-split {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.dcs-frame-slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 98px;
+  padding: 8px;
+  background: var(--glass-well);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+}
+
+.dcs-frame-slot-label {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.dcs-badge-missing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 4px;
+}
+
+.dcs-prompt-well {
+  width: 100%;
+  min-height: 82px;
+  padding: 10px 12px;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  background: var(--glass-well);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dcs-prompt-well::placeholder {
+  color: var(--text-muted);
+}
+
+.dcs-stage-start .dcs-prompt-well:focus {
+  border-color: var(--led-amber);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(245, 158, 11, 0.2);
+}
+
+.dcs-stage-connection .dcs-prompt-well:focus {
+  border-color: var(--led-sapphire);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.dcs-stage-landing .dcs-prompt-well:focus {
+  border-color: var(--led-emerald);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (TABLET LANDSCAPE STAYS 2-COL; STACKS AT 860PX)
+   ========================================================================== */
+@media (max-width: 860px) {
+  .dcs-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .dcs-tech-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dcs-transition-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .dcs-topbar,
+  .dcs-clip-header {
+    height: auto;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .dcs-topbar-actions,
+  .dcs-clip-actions,
+  .dcs-clip-nav {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .dcs-clip-nav {
+    flex-basis: 100%;
+  }
+
+  .dcs-clip-title-input {
+    flex-basis: 100%;
+  }
+
+  .dcs-clip-picker {
+    max-width: none;
+    flex: 1;
+  }
+
+  .dcs-stage-body-split,
+  .dcs-audio-row {
+    grid-template-columns: 1fr;
+  }
+}

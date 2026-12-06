@@ -1,0 +1,498 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, Type } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const isProduction = process.env.NODE_ENV === 'production';
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function parseDataUrl(dataUrl?: string | null): { mimeType: string; data: string } | null {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    return null;
+  }
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], data: match[2] };
+}
+
+interface ContinuityBiblePayload {
+  projectTitle?: string;
+  artistName?: string;
+  protagonistLock?: string;
+  wardrobeLock?: string;
+  lightingAndLens?: string;
+  colorPalette?: string;
+  bpm?: number;
+}
+
+interface SceneInputPayload {
+  id: string;
+  sceneNumber: number;
+  title: string;
+  location?: string;
+  setting?: string;
+  timeOfDay?: string;
+  cameraMovement?: string;
+  durationSeconds?: number;
+  aspectRatio?: string;
+  startPrompt?: string;
+  connectionPrompt?: string;
+  landingPrompt?: string;
+  audioCue?: string;
+  lipSync?: boolean;
+  startAsset?: string | null;
+  landingAsset?: string | null;
+  transition?: {
+    type?: string;
+    outgoingDirection?: string;
+    incomingDirection?: string;
+  };
+}
+
+function formatApiError(err: unknown): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
+    return {
+      status: 403,
+      message: 'Gemini API key is invalid or unauthorized. Please verify GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
+    return {
+      status: 429,
+      message: 'Gemini API rate limit reached. Wait a moment and retry, or select a higher-quota key in Settings > Secrets.',
+    };
+  }
+  return {
+    status: 500,
+    message: raw || 'Failed to reach Gemini API.',
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '35mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    res.json({
+      ok: true,
+      aiConfigured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+      model: 'gemini-4-hydrogen',
+    });
+  });
+
+  /**
+   * Reconcile & complete A • START -> B • CONNECTION -> C • LANDING shot directions
+   * plus inter-clip handoff vectors using Gemini 4 Hydrogen (multimodal when frames are attached).
+   */
+  app.post('/api/ai/reconcile-directions', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      scenes?: SceneInputPayload[];
+      continuityBible?: ContinuityBiblePayload;
+      mode?: 'fill-missing' | 'reconcile-all';
+    };
+
+    const scenes = Array.isArray(body.scenes) ? body.scenes : [];
+    if (scenes.length === 0) {
+      res.status(400).json({ error: 'Provide at least one scene to reconcile.' });
+      return;
+    }
+
+    const bible = body.continuityBible || {};
+    const mode = body.mode || 'fill-missing';
+
+    try {
+      // Optional visual analysis pass for scenes that have inline base64 Start or Landing frames
+      // and missing A or C prompts.
+      const visualHints = new Map<string, { startVisual?: string; landingVisual?: string }>();
+
+      for (const sc of scenes) {
+        const startImg = !sc.startPrompt?.trim() ? parseDataUrl(sc.startAsset) : null;
+        const landingImg = !sc.landingPrompt?.trim() ? parseDataUrl(sc.landingAsset) : null;
+
+        if (startImg || landingImg) {
+          const hint: { startVisual?: string; landingVisual?: string } = {};
+          if (startImg) {
+            const imgResp = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: {
+                parts: [
+                  { inlineData: { mimeType: startImg.mimeType, data: startImg.data } },
+                  {
+                    text: `Describe ONLY the visible opening frame composition, subject posture, wardrobe, framing, and lighting of this still for music video Clip #${sc.sceneNumber} ("${sc.title}"). 1-2 concrete visual sentences. No future action, no transition words.`,
+                  },
+                ],
+              },
+            });
+            if (imgResp.text?.trim()) {
+              hint.startVisual = imgResp.text.trim();
+            }
+          }
+          if (landingImg) {
+            const imgResp = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: {
+                parts: [
+                  { inlineData: { mimeType: landingImg.mimeType, data: landingImg.data } },
+                  {
+                    text: `Describe ONLY the visible destination landing frame composition, subject posture, framing, and lighting of this still for music video Clip #${sc.sceneNumber} ("${sc.title}"). 1-2 concrete visual sentences. No camera move narration.`,
+                  },
+                ],
+              },
+            });
+            if (imgResp.text?.trim()) {
+              hint.landingVisual = imgResp.text.trim();
+            }
+          }
+          visualHints.set(sc.id, hint);
+        }
+      }
+
+      const sceneSummary = scenes.map((sc, idx) => {
+        const hint = visualHints.get(sc.id);
+        const nextScene = scenes[idx + 1];
+        return {
+          id: sc.id,
+          sceneNumber: sc.sceneNumber,
+          title: sc.title,
+          setting: sc.setting || 'EXT',
+          location: sc.location || 'Unspecified',
+          timeOfDay: sc.timeOfDay || 'NIGHT',
+          cameraMovement: sc.cameraMovement || 'Slow Dolly Push-In',
+          durationSeconds: sc.durationSeconds || 5,
+          aspectRatio: sc.aspectRatio || '16:9',
+          lipSync: Boolean(sc.lipSync),
+          audioCue: sc.audioCue || '',
+          existingStartPrompt: sc.startPrompt || '',
+          existingConnectionPrompt: sc.connectionPrompt || '',
+          existingLandingPrompt: sc.landingPrompt || '',
+          visualAnalysisStart: hint?.startVisual || '',
+          visualAnalysisLanding: hint?.landingVisual || '',
+          transitionType: sc.transition?.type || 'Cross Dissolve',
+          existingOutgoingDirection: sc.transition?.outgoingDirection || '',
+          existingIncomingDirection: sc.transition?.incomingDirection || '',
+          nextSceneTitle: nextScene ? nextScene.title : null,
+        };
+      });
+
+      const systemInstruction = `You are a veteran AI music video director and cinematographer operating Director Cut Studio.
+Your job is to engineer each clip using the strict A · START -> B · CONNECTION -> C · LANDING motion-bridge architecture:
+1. startPrompt (Scenario A): Opening still composition ONLY. Lock protagonist wardrobe, framing, lens depth, and lighting. ZERO future motion or transition words.
+2. connectionPrompt (Stage B): Pure physical kinetic bridge moving A into C. Specify ONE concrete camera move, subject motion, and lighting shift. If lipSync is true, include explicit vocal lip-sync performance direction synced to the audioCue; if lipSync is false, keep the face/mouth natural and instrumental (no singing). STRICTLY FORBIDDEN words: "cut to", "transition to", "scene changes", "then we see".
+3. landingPrompt (Scenario C): Destination still composition ONLY, showing clear spatial or lighting contrast from A while maintaining character/wardrobe continuity.
+4. outgoingDirection: 6-10 word physical exit vector at the tail end of this clip (e.g., "Camera drifts rightward into warm amber lens flare").
+5. incomingDirection: 6-10 word physical entry vector that receives the momentum into the next clip (or final hold for the last clip).
+
+Mode: "${mode}". If mode is "fill-missing", preserve non-empty user fields and only fill or clean empty/weak fields. If visualAnalysisStart or visualAnalysisLanding is provided, prioritize that exact visual description and mark its source as "visual_analysis".`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({
+          continuityBible: bible,
+          scenes: sceneSummary,
+        }),
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              scenes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    startPrompt: { type: Type.STRING },
+                    startPromptSource: { type: Type.STRING },
+                    connectionPrompt: { type: Type.STRING },
+                    connectionPromptSource: { type: Type.STRING },
+                    landingPrompt: { type: Type.STRING },
+                    landingPromptSource: { type: Type.STRING },
+                    cameraMovement: { type: Type.STRING },
+                    audioCue: { type: Type.STRING },
+                    lipSync: { type: Type.BOOLEAN },
+                    outgoingDirection: { type: Type.STRING },
+                    incomingDirection: { type: Type.STRING },
+                  },
+                  required: [
+                    'id',
+                    'startPrompt',
+                    'connectionPrompt',
+                    'landingPrompt',
+                    'outgoingDirection',
+                    'incomingDirection',
+                  ],
+                },
+              },
+            },
+            required: ['scenes'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{"scenes":[]}').trim()) as {
+        scenes: Array<{
+          id: string;
+          startPrompt: string;
+          startPromptSource?: string;
+          connectionPrompt: string;
+          connectionPromptSource?: string;
+          landingPrompt: string;
+          landingPromptSource?: string;
+          cameraMovement?: string;
+          audioCue?: string;
+          lipSync?: boolean;
+          outgoingDirection: string;
+          incomingDirection: string;
+        }>;
+      };
+
+      const normalized = parsed.scenes.map((item) => {
+        const hint = visualHints.get(item.id);
+        return {
+          ...item,
+          startPromptSource: hint?.startVisual
+            ? 'visual_analysis'
+            : item.startPromptSource || 'ai_suggested',
+          connectionPromptSource: item.connectionPromptSource || 'ai_suggested',
+          landingPromptSource: hint?.landingVisual
+            ? 'visual_analysis'
+            : item.landingPromptSource || 'ai_suggested',
+        };
+      });
+
+      res.json({ scenes: normalized });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  /**
+   * Audit the multi-clip timeline for hard-cut risks, silent-vocal mismatches,
+   * meta-text leaks in B · CONNECTION, and continuity drift.
+   */
+  app.post('/api/ai/audit-continuity', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      scenes?: SceneInputPayload[];
+      continuityBible?: ContinuityBiblePayload;
+    };
+
+    const scenes = Array.isArray(body.scenes) ? body.scenes : [];
+    if (scenes.length === 0) {
+      res.status(400).json({ error: 'No scenes provided for continuity audit.' });
+      return;
+    }
+
+    try {
+      const compactScenes = scenes.map((sc) => ({
+        id: sc.id,
+        sceneNumber: sc.sceneNumber,
+        title: sc.title,
+        cameraMovement: sc.cameraMovement,
+        durationSeconds: sc.durationSeconds,
+        aspectRatio: sc.aspectRatio,
+        startPrompt: sc.startPrompt || '',
+        connectionPrompt: sc.connectionPrompt || '',
+        landingPrompt: sc.landingPrompt || '',
+        audioCue: sc.audioCue || '',
+        lipSync: Boolean(sc.lipSync),
+        transition: sc.transition,
+      }));
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({
+          continuityBible: body.continuityBible || {},
+          scenes: compactScenes,
+        }),
+        config: {
+          systemInstruction: `You are a Music Video Continuity Supervisor auditing an A -> B -> C shot timeline.
+Check every clip for:
+1. Hard-cut handoff breaks (missing or clashing outgoingDirection -> next clip incomingDirection).
+2. Silent-vocal risks (quoted lyrics or singing cue when lipSync is false, or lipSync true with empty/instrumental audioCue).
+3. Meta-text contamination inside connectionPrompt ("cut to", "transition to", "fade into").
+4. Continuity drift against the Continuity Bible (wardrobe, lighting, protagonist traits).
+5. Weak A-to-C contrast or missing stage prompts.
+Return concise, actionable findings and a 1-sentence director summary.`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              issues: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sceneId: { type: Type.STRING },
+                    sceneNumber: { type: Type.INTEGER },
+                    category: { type: Type.STRING },
+                    severity: { type: Type.STRING },
+                    message: { type: Type.STRING },
+                    recommendation: { type: Type.STRING },
+                  },
+                  required: [
+                    'sceneId',
+                    'sceneNumber',
+                    'category',
+                    'severity',
+                    'message',
+                    'recommendation',
+                  ],
+                },
+              },
+            },
+            required: ['summary', 'issues'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{"summary":"","issues":[]}').trim());
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  /**
+   * Generate a structured camera-blocking blueprint for a Start (A) or Landing (C) frame
+   * using Gemini 4 Hydrogen so directors can render an aspect-accurate optical blocking slate
+   * without requiring a paid image-generation key.
+   */
+  app.post('/api/ai/blocking-slate', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      scene?: SceneInputPayload;
+      slot?: 'start' | 'landing';
+      continuityBible?: ContinuityBiblePayload;
+    };
+
+    if (!body.scene || !body.slot) {
+      res.status(400).json({ error: 'Scene and slot are required.' });
+      return;
+    }
+
+    try {
+      const promptFocus =
+        body.slot === 'start'
+          ? body.scene.startPrompt || body.scene.title
+          : body.scene.landingPrompt || body.scene.title;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({
+          slot: body.slot,
+          sceneTitle: body.scene.title,
+          cameraMovement: body.scene.cameraMovement,
+          aspectRatio: body.scene.aspectRatio || '16:9',
+          prompt: promptFocus,
+          continuityBible: body.continuityBible || {},
+        }),
+        config: {
+          systemInstruction: `Return a concise cinematographer's optical blocking slate specification for this shot frame.
+Pick 2 complementary hex colors matching the scene's lighting mood (keyColorHex and ambientColorHex), a concise lens/framing callout (e.g., "35mm Anamorphic · Medium Close-Up"), subject position ("left-third", "center", "right-third"), lighting direction ("top-left", "top-right", "overhead", "backlit"), and 3 short visual blocking notes (max 9 words each).`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              lensFraming: { type: Type.STRING },
+              subjectPosition: { type: Type.STRING },
+              lightingDirection: { type: Type.STRING },
+              keyColorHex: { type: Type.STRING },
+              ambientColorHex: { type: Type.STRING },
+              blockingNotes: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              refinedPrompt: { type: Type.STRING },
+            },
+            required: [
+              'lensFraming',
+              'subjectPosition',
+              'lightingDirection',
+              'keyColorHex',
+              'ambientColorHex',
+              'blockingNotes',
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Director Cut Studio listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

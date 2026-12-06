@@ -1,0 +1,6 @@
+{
+  "name": "Director Cut Studio",
+  "description": "A hardware-grade AI music video director's studio built around an A · START -> B · CONNECTION -> C · LANDING motion-bridge architecture with explicit lip-sync control and inter-clip handoff vectors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
