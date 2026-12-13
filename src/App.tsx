@@ -79,6 +79,10 @@ export default function App() {
 
   // Modals
   const [isImporterOpen, setIsImporterOpen] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<{
+    name: string;
+    content: string;
+  } | null>(null);
   const [isBulkMediaOpen, setIsBulkMediaOpen] = useState(false);
   const [isReconciliationOpen, setIsReconciliationOpen] = useState(false);
   const [isBibleOpen, setIsBibleOpen] = useState(false);
@@ -462,10 +466,13 @@ export default function App() {
           <button
             type="button"
             className="dcs-btn dcs-btn-sm"
-            onClick={() => setIsImporterOpen(true)}
+            onClick={() => {
+              setPendingImportFile(null);
+              setIsImporterOpen(true);
+            }}
           >
             <FileText size={13} />
-            <span>Import / Export</span>
+            <span>Import JSON / Script</span>
           </button>
 
           {activeTab !== 'approval' && (
@@ -597,16 +604,24 @@ export default function App() {
         <BatchScriptImporter
           scenes={scenes}
           continuityBible={continuityBible}
+          initialFileContent={pendingImportFile}
           onSetScenes={(imported) => {
             setScenes(imported);
             if (imported[0]) setActiveSceneId(imported[0].id);
+            setActiveTab('console');
           }}
+          onUpdateContinuityBible={(patch) =>
+            setContinuityBible((prev) => ({ ...prev, ...patch }))
+          }
           onResetSample={() => {
             setScenes(SAMPLE_MUSIC_VIDEO_SCENES);
             setContinuityBible(DEFAULT_CONTINUITY_BIBLE);
             setActiveSceneId(SAMPLE_MUSIC_VIDEO_SCENES[0].id);
           }}
-          onClose={() => setIsImporterOpen(false)}
+          onClose={() => {
+            setIsImporterOpen(false);
+            setPendingImportFile(null);
+          }}
         />
       )}
 
@@ -614,6 +629,11 @@ export default function App() {
         isOpen={isBulkMediaOpen}
         scenes={scenes}
         onApplyMatches={setScenes}
+        onJsonFileDetected={(file) => {
+          setIsBulkMediaOpen(false);
+          setPendingImportFile(file);
+          setIsImporterOpen(true);
+        }}
         onClose={() => setIsBulkMediaOpen(false)}
       />
 

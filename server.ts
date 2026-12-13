@@ -472,12 +472,165 @@ Pick 2 complementary hex colors matching the scene's lighting mood (keyColorHex 
     }
   });
 
+  /**
+   * Universal AI JSON Script Mapper: translates arbitrary or custom JSON music video
+   * manifests into structured Director Cut Studio A/B/C clips and Continuity Bible.
+   */
+  app.post('/api/ai/map-json-script', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const body = req.body as { rawJson?: string };
+    const rawJson = typeof body.rawJson === 'string' ? body.rawJson.trim() : '';
+    if (!rawJson) {
+      res.status(400).json({ error: 'Provide JSON content to map.' });
+      return;
+    }
+
+    try {
+      const truncated = rawJson.length > 90000 ? rawJson.slice(0, 90000) : rawJson;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Map the following JSON music video / storyboard file into Director Cut Studio clips. Preserve EVERY clip and EVERY piece of original wording accurately without inventing unrelated stories:\n\n${truncated}`,
+        config: {
+          systemInstruction: `You extract and normalize ANY user-provided JSON script or storyboard manifest into Director Cut Studio's schema.
+Rules:
+- Preserve the user's exact visual wording, lyrics, titles, camera moves, durations, and transition directions.
+- Map opening/start frame descriptions into startPrompt (A · START).
+- Map motion/bridge/action/main clip descriptions into connectionPrompt (B · CONNECTION). If a clip only has a single general prompt/description, put it in connectionPrompt and summarize its opening composition in startPrompt if clear.
+- Map ending/landing/destination descriptions into landingPrompt (C · LANDING).
+- Map any lyrics, vocal lines, or sound cues into audioCue, and set lipSync=true whenever vocals/singing/lyrics are indicated.
+- Map outgoing/exit transition notes into outgoingDirection and incoming/entry notes into incomingDirection.
+- Also extract projectTitle, artistName, bpm, protagonistLock, wardrobeLock, lightingAndLens, and colorPalette into continuityBible if present in the JSON.`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              continuityBible: {
+                type: Type.OBJECT,
+                properties: {
+                  projectTitle: { type: Type.STRING },
+                  artistName: { type: Type.STRING },
+                  bpm: { type: Type.NUMBER },
+                  protagonistLock: { type: Type.STRING },
+                  wardrobeLock: { type: Type.STRING },
+                  lightingAndLens: { type: Type.STRING },
+                  colorPalette: { type: Type.STRING },
+                },
+              },
+              scenes: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    sceneNumber: { type: Type.INTEGER },
+                    title: { type: Type.STRING },
+                    setting: { type: Type.STRING },
+                    location: { type: Type.STRING },
+                    timeOfDay: { type: Type.STRING },
+                    startPrompt: { type: Type.STRING },
+                    connectionPrompt: { type: Type.STRING },
+                    landingPrompt: { type: Type.STRING },
+                    cameraMovement: { type: Type.STRING },
+                    durationSeconds: { type: Type.NUMBER },
+                    aspectRatio: { type: Type.STRING },
+                    renderModel: { type: Type.STRING },
+                    audioCue: { type: Type.STRING },
+                    lipSync: { type: Type.BOOLEAN },
+                    transitionType: { type: Type.STRING },
+                    outgoingDirection: { type: Type.STRING },
+                    incomingDirection: { type: Type.STRING },
+                    startFrameFilename: { type: Type.STRING },
+                    landingFrameFilename: { type: Type.STRING },
+                  },
+                  required: ['sceneNumber', 'title'],
+                },
+              },
+            },
+            required: ['scenes'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{"scenes":[]}').trim());
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
+
+    // HMR and WebSockets are disabled in this preview environment; serve a lightweight
+    // Vite client module with style helpers and no WebSocket connection attempts.
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(`
+const sheetsMap = new Map();
+
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+
+export function injectQuery(url, queryToInject) {
+  if (!url.startsWith('.') && !url.startsWith('/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.local');
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + hash;
+}
+
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');

@@ -1,27 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   Download,
+  FileJson,
   FileText,
+  Loader2,
   RotateCcw,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import type {
-  AspectRatioOption,
   CameraMovementOption,
   ContinuityBible,
   DirectorScene,
-  RenderModelOption,
   TransitionTypeOption,
 } from '../types';
 import { buildRenderPrompt, downloadTextFile } from '../utils/studioEngine';
+import {
+  normalizeSceneRecord,
+  parseJsonScript,
+} from '../utils/jsonScriptParser';
 
 interface BatchScriptImporterProps {
   scenes: DirectorScene[];
   continuityBible: ContinuityBible;
+  initialFileContent?: { name: string; content: string } | null;
   onSetScenes: (scenes: DirectorScene[]) => void;
+  onUpdateContinuityBible?: (patch: Partial<ContinuityBible>) => void;
   onResetSample: () => void;
   onClose: () => void;
 }
@@ -29,159 +36,165 @@ interface BatchScriptImporterProps {
 export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
   scenes,
   continuityBible,
+  initialFileContent,
   onSetScenes,
+  onUpdateContinuityBible,
   onResetSample,
   onClose,
 }) => {
-  const [importMode, setImportMode] = useState<'text' | 'json'>('text');
+  const [importMode, setImportMode] = useState<'text' | 'json'>('json');
   const [rawText, setRawText] = useState('');
+  const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isAiMapping, setIsAiMapping] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const handleImport = () => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (initialFileContent?.content) {
+      setRawText(initialFileContent.content);
+      setLoadedFileName(initialFileContent.name);
+      const trimmed = initialFileContent.content.trim();
+      if (
+        initialFileContent.name.toLowerCase().endsWith('.json') ||
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('[')
+      ) {
+        setImportMode('json');
+      } else {
+        setImportMode('text');
+      }
+    }
+  }, [initialFileContent]);
+
+  // Live preview of heuristic JSON parsing so user immediately sees which boxes will fill
+  const livePreview = useMemo(() => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+    const looksJson =
+      importMode === 'json' ||
+      trimmed.startsWith('{') ||
+      trimmed.startsWith('[') ||
+      trimmed.startsWith('```');
+    if (!looksJson) return null;
+    try {
+      return { ok: true as const, result: parseJsonScript(trimmed) };
+    } catch (err) {
+      return {
+        ok: false as const,
+        error: err instanceof Error ? err.message : 'Invalid JSON syntax',
+      };
+    }
+  }, [rawText, importMode]);
+
+  const handleLoadLocalFile = async (file: File | undefined | null) => {
+    if (!file) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const text = await file.text();
+      setRawText(text);
+      setLoadedFileName(file.name);
+      const trimmed = text.trim();
+      if (
+        file.name.toLowerCase().endsWith('.json') ||
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('[')
+      ) {
+        setImportMode('json');
+      } else {
+        setImportMode('text');
+      }
+    } catch {
+      setErrorMsg(`Unable to read ${file.name}.`);
+    }
+  };
+
+  const runAiSmartMap = async (sourceJson: string): Promise<boolean> => {
+    setIsAiMapping(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/ai/map-json-script', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rawJson: sourceJson }),
+      });
+      const data = (await res.json()) as {
+        scenes?: Record<string, unknown>[];
+        continuityBible?: Partial<ContinuityBible>;
+        error?: string;
+      };
+      if (!res.ok || !Array.isArray(data.scenes) || data.scenes.length === 0) {
+        throw new Error(
+          data.error || 'AI could not map any clips from this JSON structure.'
+        );
+      }
+      const mappedScenes = data.scenes.map((sc, i) => normalizeSceneRecord(sc, i));
+      if (data.continuityBible && onUpdateContinuityBible) {
+        onUpdateContinuityBible(data.continuityBible);
+      }
+      onSetScenes(mappedScenes);
+      setSuccessMsg(
+        `AI Smart-Mapped ${mappedScenes.length} clip(s) and populated all detected fields.`
+      );
+      setTimeout(onClose, 900);
+      return true;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'AI Smart-Map failed for this JSON.'
+      );
+      return false;
+    } finally {
+      setIsAiMapping(false);
+    }
+  };
+
+  const handleImport = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
 
     if (!rawText.trim()) {
-      setErrorMsg('Paste structured script text or a JSON manifest before importing.');
+      setErrorMsg('Upload a .json/.txt file or paste script content before importing.');
       return;
     }
 
     try {
       const trimmed = rawText.trim();
       const isJson =
-        importMode === 'json' || trimmed.startsWith('[') || trimmed.startsWith('{');
+        importMode === 'json' ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('```');
 
       if (isJson) {
-        let parsed: unknown = JSON.parse(trimmed);
-        if (!Array.isArray(parsed) && typeof parsed === 'object' && parsed !== null) {
-          const obj = parsed as Record<string, unknown>;
-          const candidate =
-            obj.scenes ?? obj.clips ?? obj.shots ?? obj.production ?? obj.data;
-          parsed = Array.isArray(candidate) ? candidate : [obj];
+        const result = parseJsonScript(trimmed);
+        const { scenes: parsedScenes, continuityBiblePatch, stats } = result;
+
+        // If custom JSON keys caused most A/B/C boxes to be empty, automatically invoke
+        // server-side Gemini Smart-Map so the user never gets blank boxes!
+        const filledAnyPrompt = parsedScenes.filter(
+          (s) =>
+            Boolean(s.startPrompt.trim()) ||
+            Boolean(s.connectionPrompt.trim()) ||
+            Boolean(s.landingPrompt.trim())
+        ).length;
+
+        if (filledAnyPrompt === 0 || filledAnyPrompt < Math.ceil(parsedScenes.length * 0.5)) {
+          const aiOk = await runAiSmartMap(trimmed);
+          if (aiOk) return;
+          // If AI endpoint is unavailable, still fall through if at least some data exists
+          if (filledAnyPrompt === 0) return;
         }
 
-        if (!Array.isArray(parsed) || parsed.length === 0) {
-          throw new Error(
-            'JSON must be an array of clips or an object containing a "scenes" or "clips" array.'
-          );
+        if (continuityBiblePatch && onUpdateContinuityBible) {
+          onUpdateContinuityBible(continuityBiblePatch);
         }
-
-        const formatted: DirectorScene[] = parsed.map((raw, i) => {
-          const sc = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-          let startP = String(
-            sc.startPrompt ?? sc.start_prompt ?? sc.start ?? ''
-          ).trim();
-          let connP = String(
-            sc.connectionPrompt ??
-              sc.connection_prompt ??
-              sc.motionPrompt ??
-              sc.motion_prompt ??
-              sc.inBetween ??
-              sc.motion ??
-              ''
-          ).trim();
-          let landingP = String(
-            sc.landingPrompt ?? sc.landing_prompt ?? sc.landing ?? ''
-          ).trim();
-          const legacyPrompt = String(sc.prompt ?? '').trim();
-
-          if (legacyPrompt && (!startP || !connP || !landingP)) {
-            const startMatch = legacyPrompt.match(
-              /Start:\s*([\s\S]*?)(?=(?:Connection|In-between|Middle|Motion|Landing):|$)/i
-            );
-            const connMatch = legacyPrompt.match(
-              /(?:Connection|In-between|Middle|Motion):\s*([\s\S]*?)(?=(?:Landing):|$)/i
-            );
-            const landingMatch = legacyPrompt.match(/Landing:\s*([\s\S]*?)$/i);
-
-            if (startMatch?.[1]?.trim()) startP = startP || startMatch[1].trim();
-            if (connMatch?.[1]?.trim()) connP = connP || connMatch[1].trim();
-            if (landingMatch?.[1]?.trim()) landingP = landingP || landingMatch[1].trim();
-            if (!startP && !connP && !landingP) connP = legacyPrompt;
-          }
-
-          const transObj =
-            typeof sc.transition === 'object' && sc.transition !== null
-              ? (sc.transition as Record<string, unknown>)
-              : null;
-
-          const transType = String(
-            transObj?.type ??
-              (typeof sc.transition === 'string' ? sc.transition : '') ??
-              sc.transitionType ??
-              'Cross Dissolve'
-          ) as TransitionTypeOption;
-
-          const audioCue = String(sc.audioCue ?? sc.audio_cue ?? '').trim();
-          const explicitLipSync =
-            typeof sc.lipSync === 'boolean'
-              ? sc.lipSync
-              : /["“”']/.test(audioCue);
-
-          return {
-            id: String(sc.id || `scene-${Date.now()}-${i + 1}`),
-            sceneNumber: Number(sc.sceneNumber ?? sc.scene_number ?? i + 1) || i + 1,
-            title: String(sc.title || `Scene ${i + 1}`),
-            setting: String(sc.setting || 'EXT'),
-            location: String(sc.location || 'Location Unspecified'),
-            timeOfDay: String(sc.timeOfDay || 'NIGHT'),
-            startAsset: null,
-            landingAsset: null,
-            previewVideo: null,
-            startPrompt: startP,
-            connectionPrompt: connP,
-            landingPrompt: landingP,
-            startPromptSource: startP ? 'manifest' : undefined,
-            connectionPromptSource: connP ? 'manifest' : undefined,
-            landingPromptSource: landingP ? 'manifest' : undefined,
-            startFrameFilename:
-              typeof sc.startFrameFilename === 'string'
-                ? sc.startFrameFilename
-                : typeof sc.start_frame_filename === 'string'
-                ? sc.start_frame_filename
-                : undefined,
-            landingFrameFilename:
-              typeof sc.landingFrameFilename === 'string'
-                ? sc.landingFrameFilename
-                : typeof sc.landing_frame_filename === 'string'
-                ? sc.landing_frame_filename
-                : undefined,
-            cameraMovement: (String(
-              sc.cameraMovement ?? sc.camera_movement ?? 'Slow Dolly Push-In'
-            ) || 'Slow Dolly Push-In') as CameraMovementOption,
-            durationSeconds:
-              Number(sc.durationSeconds ?? sc.duration_seconds ?? sc.duration ?? 5) || 5,
-            aspectRatio: (String(
-              sc.aspectRatio ?? sc.aspect_ratio ?? '16:9'
-            ) || '16:9') as AspectRatioOption,
-            renderModel: (String(
-              sc.renderModel ?? sc.renderModelDisplayName ?? sc.model ?? 'Omni 1.2 Flash'
-            ) || 'Omni 1.2 Flash') as RenderModelOption,
-            audioCue,
-            lipSync: explicitLipSync,
-            transition: {
-              type: transType || 'Cross Dissolve',
-              outgoingDirection: String(
-                transObj?.outgoingDirection ??
-                  sc.outgoingDirection ??
-                  sc.outgoing_direction ??
-                  ''
-              ),
-              incomingDirection: String(
-                transObj?.incomingDirection ??
-                  sc.incomingDirection ??
-                  sc.incoming_direction ??
-                  ''
-              ),
-            },
-            approved: Boolean(sc.approved),
-            status: 'idle',
-          };
-        });
-
-        onSetScenes(formatted);
-        setSuccessMsg(`Imported ${formatted.length} clip(s) from JSON manifest.`);
+        onSetScenes(parsedScenes);
+        setSuccessMsg(
+          `Imported ${stats.totalClips} clip(s) — A: ${stats.withStart}/${stats.totalClips}, B: ${stats.withConnection}/${stats.totalClips}, C: ${stats.withLanding}/${stats.totalClips}.`
+        );
         setTimeout(onClose, 900);
         return;
       }
@@ -321,6 +334,13 @@ export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
     downloadTextFile(txt, 'director_cut_script.txt', 'text/plain');
   };
 
+  const firstPreviewScene = livePreview?.ok ? livePreview.result.scenes[0] : null;
+  const lowFieldCoverage =
+    livePreview?.ok &&
+    livePreview.result.stats.withStart === 0 &&
+    livePreview.result.stats.withConnection === 0 &&
+    livePreview.result.stats.withLanding === 0;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
@@ -337,7 +357,7 @@ export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
                 Batch Script Importer & Manifest
               </h3>
               <p className="text-xs text-slate-300 m-0">
-                Import structured A/B/C scripts or export your production package
+                Upload a .json or .txt script file, paste JSON directly, or export your project
               </p>
             </div>
           </div>
@@ -351,16 +371,21 @@ export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
           </button>
         </div>
 
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,.txt,application/json,text/plain"
+          className="hidden"
+          onChange={(e) => {
+            handleLoadLocalFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+
         <div className="p-5 overflow-y-auto space-y-4 flex-1">
+          {/* Mode Tabs + File Upload Trigger */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
             <div className="dcs-preview-tabs">
-              <button
-                type="button"
-                onClick={() => setImportMode('text')}
-                className={`dcs-preview-tab ${importMode === 'text' ? 'active' : ''}`}
-              >
-                Formatted Text Script
-              </button>
               <button
                 type="button"
                 onClick={() => setImportMode('json')}
@@ -368,32 +393,152 @@ export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
               >
                 JSON Manifest
               </button>
+              <button
+                type="button"
+                onClick={() => setImportMode('text')}
+                className={`dcs-preview-tab ${importMode === 'text' ? 'active' : ''}`}
+              >
+                Formatted Text Script
+              </button>
             </div>
 
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="dcs-btn dcs-btn-sm dcs-btn-amber"
+              >
+                <FileJson size={13} />
+                <span>Upload .JSON / .TXT File</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onResetSample();
+                  onClose();
+                }}
+                className="dcs-btn dcs-btn-sm"
+              >
+                <RotateCcw size={13} />
+                <span>Restore Sample</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Drag-and-Drop File Zone */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              handleLoadLocalFile(e.dataTransfer.files?.[0]);
+            }}
+            className={`rounded-[6px] border border-dashed px-4 py-3 flex flex-wrap items-center justify-between gap-2 transition-colors ${
+              isDragging
+                ? 'border-amber-400 bg-amber-950/25'
+                : 'border-white/15 bg-[#080b12]'
+            }`}
+          >
+            <div className="text-xs text-slate-300">
+              {loadedFileName ? (
+                <span>
+                  Loaded file:{' '}
+                  <strong className="font-studio-mono text-amber-300">
+                    {loadedFileName}
+                  </strong>
+                </span>
+              ) : (
+                <span>
+                  Drop a <span className="font-studio-mono text-amber-300">.json</span> or{' '}
+                  <span className="font-studio-mono text-slate-200">.txt</span> script file here, or paste below.
+                </span>
+              )}
+            </div>
             <button
               type="button"
-              onClick={() => {
-                onResetSample();
-                onClose();
-              }}
-              className="dcs-btn dcs-btn-sm"
+              onClick={() => fileInputRef.current?.click()}
+              className="text-xs text-blue-400 hover:underline bg-transparent border-0 cursor-pointer"
             >
-              <RotateCcw size={13} />
-              <span>Restore Sample Music Video</span>
+              Browse files
             </button>
           </div>
 
-          <p className="text-xs text-slate-400 m-0">
-            {importMode === 'text'
-              ? 'Separate clips with "Scene 1: Title" and optional A:/B:/C:/Audio:/Camera:/Transition: lines.'
-              : 'Paste a JSON array of scene objects (or an object containing a "scenes" or "clips" array).'}
-          </p>
+          {/* Live Detection Preview Strip */}
+          {livePreview && (
+            <div
+              className={`p-3 rounded-[6px] border text-xs space-y-2 ${
+                !livePreview.ok
+                  ? 'bg-rose-950/25 border-rose-500/35 text-rose-200'
+                  : lowFieldCoverage
+                  ? 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+                  : 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200'
+              }`}
+            >
+              {!livePreview.ok ? (
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={14} className="text-rose-400 shrink-0" />
+                  <span>JSON syntax issue: {livePreview.error}</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-studio-mono">
+                      Detected {livePreview.result.stats.totalClips} Clip(s) · A:{' '}
+                      {livePreview.result.stats.withStart}/{livePreview.result.stats.totalClips} · B:{' '}
+                      {livePreview.result.stats.withConnection}/{livePreview.result.stats.totalClips} · C:{' '}
+                      {livePreview.result.stats.withLanding}/{livePreview.result.stats.totalClips} · Audio:{' '}
+                      {livePreview.result.stats.withAudio}/{livePreview.result.stats.totalClips}
+                    </span>
+                    {lowFieldCoverage && (
+                      <span className="font-medium text-amber-300">
+                        Custom keys detected — AI Smart-Map will run automatically on Import
+                      </span>
+                    )}
+                  </div>
+
+                  {firstPreviewScene && !lowFieldCoverage && (
+                    <div className="pt-1.5 border-t border-white/10 text-[11px] text-slate-300 space-y-0.5">
+                      <div className="font-studio-mono text-slate-200">
+                        Preview Clip 01: {firstPreviewScene.title} ({firstPreviewScene.durationSeconds}s · {firstPreviewScene.cameraMovement})
+                      </div>
+                      {firstPreviewScene.startPrompt && (
+                        <div className="truncate">
+                          <span className="text-amber-400 font-studio-mono">A:</span>{' '}
+                          {firstPreviewScene.startPrompt}
+                        </div>
+                      )}
+                      {firstPreviewScene.connectionPrompt && (
+                        <div className="truncate">
+                          <span className="text-blue-400 font-studio-mono">B:</span>{' '}
+                          {firstPreviewScene.connectionPrompt}
+                        </div>
+                      )}
+                      {firstPreviewScene.landingPrompt && (
+                        <div className="truncate">
+                          <span className="text-emerald-400 font-studio-mono">C:</span>{' '}
+                          {firstPreviewScene.landingPrompt}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           <textarea
-            rows={11}
+            rows={10}
             value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            className="dcs-prompt-well font-studio-mono text-xs min-h-[240px]"
+            onChange={(e) => {
+              setRawText(e.target.value);
+              setErrorMsg(null);
+            }}
+            className="dcs-prompt-well font-studio-mono text-xs min-h-[210px]"
             placeholder={
               importMode === 'text'
                 ? `Scene 1: Rooftop Rain Overture\nA: Wide establishing shot of vocalist on rainy concrete rooftop...\nB: Slow dolly push-in as she lifts the vintage microphone on beat...\nC: Intimate profile close-up with warm sodium key light...\nAudio: "Every harbor light still calls your name..."\nTransition: Cross Dissolve`
@@ -429,16 +574,37 @@ export const BatchScriptImporter: React.FC<BatchScriptImporterProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {rawText.trim() && importMode === 'json' && (
+              <button
+                type="button"
+                disabled={isAiMapping}
+                onClick={() => runAiSmartMap(rawText.trim())}
+                className="dcs-btn dcs-btn-sm"
+                title="Use Gemini to intelligently map any custom JSON field names into A, B, and C boxes"
+              >
+                {isAiMapping ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Sparkles size={13} className="text-blue-400" />
+                )}
+                <span>{isAiMapping ? 'Mapping...' : 'AI Smart-Map JSON'}</span>
+              </button>
+            )}
             <button type="button" onClick={onClose} className="dcs-btn dcs-btn-sm">
               Cancel
             </button>
             <button
               type="button"
+              disabled={isAiMapping}
               onClick={handleImport}
               className="dcs-btn dcs-btn-sm dcs-btn-primary"
             >
-              <Upload size={13} />
-              <span>Import & Replace Script</span>
+              {isAiMapping ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Upload size={13} />
+              )}
+              <span>Import & Populate Clips</span>
             </button>
           </div>
         </div>

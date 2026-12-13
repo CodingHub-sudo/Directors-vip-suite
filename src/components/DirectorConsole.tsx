@@ -164,6 +164,9 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                     })
                   }
                 >
+                  {!CAMERA_MOVEMENTS.includes(scene.cameraMovement) && (
+                    <option value={scene.cameraMovement}>{scene.cameraMovement}</option>
+                  )}
                   {CAMERA_MOVEMENTS.map((move) => (
                     <option key={move} value={move}>
                       {move}
@@ -183,6 +186,9 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                     })
                   }
                 >
+                  {!(DURATION_OPTIONS as readonly number[]).includes(scene.durationSeconds) && (
+                    <option value={scene.durationSeconds}>{scene.durationSeconds}s</option>
+                  )}
                   {DURATION_OPTIONS.map((sec) => (
                     <option key={sec} value={sec}>
                       {sec}s
@@ -221,6 +227,9 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                     })
                   }
                 >
+                  {!(RENDER_MODELS as readonly string[]).includes(scene.renderModel) && (
+                    <option value={scene.renderModel}>{scene.renderModel}</option>
+                  )}
                   {RENDER_MODELS.map((model) => (
                     <option key={model} value={model}>
                       {model}
@@ -285,6 +294,9 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                     })
                   }
                 >
+                  {!TRANSITION_TYPES.includes(scene.transition.type) && (
+                    <option value={scene.transition.type}>{scene.transition.type}</option>
+                  )}
                   {TRANSITION_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}

@@ -14,6 +14,7 @@ interface BulkMediaMatcherModalProps {
   isOpen: boolean;
   scenes: DirectorScene[];
   onApplyMatches: (updatedScenes: DirectorScene[]) => void;
+  onJsonFileDetected?: (file: { name: string; content: string }) => void;
   onClose: () => void;
 }
 
@@ -29,6 +30,7 @@ export const BulkMediaMatcherModal: React.FC<BulkMediaMatcherModalProps> = ({
   isOpen,
   scenes,
   onApplyMatches,
+  onJsonFileDetected,
   onClose,
 }) => {
   const [candidates, setCandidates] = useState<MatchCandidate[]>([]);
@@ -39,7 +41,18 @@ export const BulkMediaMatcherModal: React.FC<BulkMediaMatcherModalProps> = ({
 
   const processFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList).filter(
+    const allFiles = Array.from(fileList);
+
+    const jsonFile = allFiles.find(
+      (f) => f.name.toLowerCase().endsWith('.json') || f.type === 'application/json'
+    );
+    if (jsonFile && onJsonFileDetected) {
+      const content = await jsonFile.text();
+      onJsonFileDetected({ name: jsonFile.name, content });
+      return;
+    }
+
+    const files = allFiles.filter(
       (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
     );
 
