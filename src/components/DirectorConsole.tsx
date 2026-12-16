@@ -42,6 +42,7 @@ interface DirectorConsoleProps {
   continuityBible: ContinuityBible;
   busySlot: string | null;
   onSelectScene: (id: string) => void;
+  onOpenContinuity: () => void;
   onUpdateScene: (id: string, patch: Partial<DirectorScene>) => void;
   onUpdateTransition: (id: string, patch: Partial<DirectorScene['transition']>) => void;
   onSwapAC: (id: string) => void;
@@ -74,6 +75,7 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
   continuityBible,
   busySlot,
   onSelectScene,
+  onOpenContinuity,
   onUpdateScene,
   onUpdateTransition,
   onSwapAC,
@@ -277,12 +279,10 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                   ? `Transition to Clip #${String(nextScene.sceneNumber).padStart(2, '0')} · ${nextScene.title}`
                   : 'Outgoing Final Resolution'}
               </h2>
-              <span className="font-studio-mono text-[11px] text-slate-400 whitespace-nowrap">
-                Handoff Engine
-              </span>
+              {nextScene && <button type="button" onClick={onOpenContinuity} className="dcs-btn dcs-btn-sm">Edit A | C seam</button>}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <label className="flex flex-col gap-1 min-w-0">
                 <span className="text-[11px] text-slate-400">Type</span>
                 <select
@@ -310,7 +310,7 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
                 <input
                   type="text"
                   className="dcs-input"
-                  placeholder="Exit vector (6–10 words)"
+                  placeholder="Describe the outgoing direction"
                   value={scene.transition.outgoingDirection}
                   onChange={(e) =>
                     onUpdateTransition(scene.id, {
@@ -806,3 +806,4 @@ export const DirectorConsole: React.FC<DirectorConsoleProps> = ({
     </div>
   );
 };
+

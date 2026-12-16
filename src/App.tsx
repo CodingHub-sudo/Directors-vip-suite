@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Images,
@@ -6,6 +6,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  Contrast,
 } from 'lucide-react';
 import type {
   BlockingSlateSpec,
@@ -13,6 +14,7 @@ import type {
   ContinuityBible,
   DirectorScene,
   StudioTab,
+  SeamPlan,
 } from './types';
 import {
   DEFAULT_CONTINUITY_BIBLE,
@@ -28,6 +30,8 @@ import { ContinuityBibleModal } from './components/ContinuityBibleModal';
 import { ApprovalGateView } from './components/ApprovalGateView';
 import { RenderQueueView } from './components/RenderQueueView';
 import { SequencePlayer } from './components/SequencePlayer';
+import { ContinuityWorkspace } from './components/ContinuityWorkspace';
+import { getSeam, makeSeam, seamFingerprint, sumSeconds } from './utils/continuityEngine';
 
 const STORAGE_SCENES_KEY = 'dcs_scenes_v2';
 const STORAGE_BIBLE_KEY = 'dcs_bible_v2';
@@ -62,6 +66,7 @@ function loadPersistedBible(): ContinuityBible {
 
 const NAV_TABS: Array<{ id: StudioTab; label: string }> = [
   { id: 'console', label: 'Studio Console' },
+  { id: 'continuity', label: 'Continuity' },
   { id: 'approval', label: 'Approval Gate' },
   { id: 'render', label: 'Render Queue' },
   { id: 'timeline', label: 'Sequence Player' },
@@ -76,6 +81,44 @@ export default function App() {
   const [activeSceneId, setActiveSceneId] = useState<string>(
     () => loadPersistedScenes()[0]?.id || ''
   );
+
+  const bibleRef = useRef(continuityBible);
+  bibleRef.current = continuityBible;
+  const [theme, setTheme] = useState<'obsidian' | 'titanium'>(() => {
+    try { return localStorage.getItem('dcs_theme') === 'titanium' ? 'titanium' : 'obsidian'; }
+    catch { return 'obsidian'; }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.studioTheme = theme;
+    try { localStorage.setItem('dcs_theme', theme); } catch {}
+  }, [theme]);
+
+  const handleSaveSeam = (id: string, seam: SeamPlan, expected?: SeamPlan) => {
+    setScenes(prev => {
+      const index = prev.findIndex(item => item.id === id);
+      const from = prev[index], to = prev[index + 1];
+      if (index < 0 || !to || to.id !== seam.toSceneId ||
+          seam.sourceFingerprint !== seamFingerprint(from, to, bibleRef.current)) return prev;
+      if (expected && JSON.stringify(getSeam(from, to, bibleRef.current)) !== JSON.stringify(expected)) return prev;
+      return prev.map(item => item.id === id ? {...item, transition: {...item.transition, seam}} : item);
+    });
+  };
+
+  const handleBuildMissingSeams = () => setScenes(prev => prev.map((item, index) => {
+    const next = prev[index + 1];
+    if (!next || item.transition.seam?.toSceneId === next.id) return item;
+    return {...item, transition: {...item.transition, seam: makeSeam(item, next, bibleRef.current)}};
+  }));
+
+  const addDraft = (draft: DirectorScene[], replace: boolean) => {
+    setScenes(prev => {
+      const base = replace ? [] : prev;
+      const start = base.reduce((max,item) => Math.max(max,item.sceneNumber),0);
+      const numbered = draft.map((item,i)=>({...item, sceneNumber:start+i+1}));
+      return [...base,...numbered];
+    });
+    if (replace && draft[0]) setActiveSceneId(draft[0].id);
+  };
 
   // Modals
   const [isImporterOpen, setIsImporterOpen] = useState(false);
@@ -136,7 +179,7 @@ export default function App() {
   }, [scenes, activeSceneId]);
 
   const approvedCount = scenes.filter((s) => s.approved).length;
-  const totalDuration = scenes.reduce((acc, s) => acc + s.durationSeconds, 0);
+  const totalDuration = sumSeconds(scenes.map(s=>s.durationSeconds));
 
   const handleUpdateScene = (id: string, patch: Partial<DirectorScene>) => {
     setScenes((prev) =>
@@ -341,7 +384,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* STRICT 3-ZONE TITANIUM TOP BAR */}
-      <header className="titanium-grain sticky top-0 z-30 h-14 px-5 flex items-center justify-between gap-8">
+      <header className="titanium-grain dcs-topbar sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-3">
         {/* Zone 1: Single-line Wordmark */}
         <a
           href="#console"
@@ -357,7 +400,7 @@ export default function App() {
         {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
           aria-label="Studio workflow stages"
-          className="hidden md:flex items-center gap-7"
+          className="hidden lg:flex items-center gap-5"
         >
           {NAV_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -395,7 +438,7 @@ export default function App() {
       </header>
 
       {/* Mobile Navigation Strip (visible below md) */}
-      <div className="md:hidden flex items-center gap-1 px-4 py-2 bg-[#121620] border-b border-white/10 overflow-x-auto">
+      <div className="lg:hidden dcs-command-strip flex items-center gap-1 px-4 py-2 border-b border-white/10 overflow-x-auto">
         {NAV_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -413,7 +456,7 @@ export default function App() {
       </div>
 
       {/* Workspace Command Strip (Project Metadata + Production Tools) */}
-      <div className="px-5 py-2.5 bg-[#0b0f18]/85 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div className="dcs-command-strip px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
           <span className="font-semibold text-slate-100">
             {continuityBible.projectTitle}
@@ -435,6 +478,9 @@ export default function App() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="dcs-btn dcs-btn-sm" title="Switch studio finish" onClick={() => setTheme(theme === 'obsidian' ? 'titanium' : 'obsidian')}>
+            <Contrast size={14}/><span>{theme === 'obsidian' ? 'Obsidian' : 'Titanium'}</span>
+          </button>
           <button
             type="button"
             className="dcs-btn dcs-btn-sm"
@@ -512,7 +558,9 @@ export default function App() {
 
       {/* Main Studio Content */}
       <main className="flex-1 p-5 max-w-[1600px] w-full mx-auto">
-        {scenes.length === 0 ? (
+        {activeTab === 'continuity' ? (
+          <ContinuityWorkspace scenes={scenes} bible={continuityBible} activeSceneId={activeSceneId} onSaveSeam={handleSaveSeam} onBuildMissing={handleBuildMissingSeams} onAppend={(draft)=>addDraft(draft,false)} onNewSequence={(draft)=>addDraft(draft,true)} onEditBible={()=>setIsBibleOpen(true)} onOpenScene={(id)=>{setActiveSceneId(id);setActiveTab('console');}} />
+        ) : scenes.length === 0 ? (
           <div className="dcs-carbon-card max-w-md mx-auto my-20 text-center space-y-3 py-8">
             <h2 className="text-base font-semibold text-white m-0">
               No Clips in Timeline
@@ -555,6 +603,7 @@ export default function App() {
             onUploadPreviewVideo={handleUploadPreviewVideo}
             onClearPreviewVideo={handleClearPreviewVideo}
             onGenerateBlockingSlate={handleGenerateBlockingSlate}
+            onOpenContinuity={()=>setActiveTab('continuity')}
           />
         ) : activeTab === 'approval' ? (
           <ApprovalGateView
@@ -654,3 +703,4 @@ export default function App() {
     </div>
   );
 }
+

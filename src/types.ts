@@ -11,6 +11,7 @@ export type CameraMovementOption =
   | 'Whip Pan';
 
 export type TransitionTypeOption =
+  | 'Continuous'
   | 'Cross Dissolve'
   | 'Match Cut'
   | 'Whip Pan'
@@ -22,7 +23,7 @@ export type RenderModelOption = 'Omni 1.2 Flash' | 'Omni 1.2 Pro' | 'Veo 3.1';
 
 export type PromptSource = 'manifest' | 'visual_analysis' | 'ai_suggested' | 'user';
 
-export type StudioTab = 'console' | 'approval' | 'render' | 'timeline';
+export type StudioTab = 'console' | 'continuity' | 'approval' | 'render' | 'timeline';
 
 export type MonitorMode = 'A' | 'Preview' | 'C';
 
@@ -34,10 +35,22 @@ export interface SceneAsset {
   isBlockingSlate?: boolean;
 }
 
+export interface SeamPlan {
+  toSceneId: string;
+  sourceFingerprint: string;
+  mode: 'continuous' | 'editorial';
+  promptA: string;
+  promptB: string;
+  promptC: string;
+  durationSeconds: number;
+  source: 'local_draft' | 'ai_suggested' | 'user';
+}
+
 export interface SceneTransition {
   type: TransitionTypeOption;
   outgoingDirection: string;
   incomingDirection: string;
+  seam?: SeamPlan;
 }
 
 export interface DirectorScene {
@@ -103,3 +116,4 @@ export interface BlockingSlateSpec {
   blockingNotes: string[];
   refinedPrompt?: string;
 }
+

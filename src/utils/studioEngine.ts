@@ -19,6 +19,7 @@ export const CAMERA_MOVEMENTS: CameraMovementOption[] = [
 ];
 
 export const TRANSITION_TYPES: TransitionTypeOption[] = [
+  'Continuous',
   'Cross Dissolve',
   'Match Cut',
   'Whip Pan',
@@ -31,7 +32,7 @@ export const ASPECT_RATIOS: AspectRatioOption[] = ['16:9', '9:16', '2.39:1'];
 
 export const RENDER_MODELS = ['Omni 1.2 Flash', 'Omni 1.2 Pro', 'Veo 3.1'] as const;
 
-export const DURATION_OPTIONS = [3, 5, 8, 10] as const;
+export const DURATION_OPTIONS = [3, 5, 6, 8, 10] as const;
 
 export function formatTimecode(seconds: number): string {
   const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
@@ -64,10 +65,14 @@ export function buildRenderPrompt(scene: DirectorScene, bible?: ContinuityBible)
     .filter(Boolean)
     .join(': ');
 
-  const continuityLock =
-    bible && (bible.wardrobeLock || bible.lightingAndLens)
-      ? `Continuity lock: ${[bible.wardrobeLock, bible.lightingAndLens].filter(Boolean).join('; ')}.`
-      : '';
+  const continuityLock = bible
+    ? [
+        bible.protagonistLock && `Identity: ${bible.protagonistLock}`,
+        bible.wardrobeLock && `Wardrobe: ${bible.wardrobeLock}`,
+        bible.lightingAndLens && `Lighting/lens: ${bible.lightingAndLens}`,
+        bible.colorPalette && `Palette: ${bible.colorPalette}`,
+      ].filter(Boolean).join('; ')
+    : '';
 
   return [
     scene.startPrompt.trim() && `Opening frame [A]: ${scene.startPrompt.trim()}`,
@@ -76,7 +81,7 @@ export function buildRenderPrompt(scene: DirectorScene, bible?: ContinuityBible)
     scene.landingPrompt.trim() && `Destination frame [C]: ${scene.landingPrompt.trim()}`,
     scene.transition.outgoingDirection.trim() &&
       `Exit vector: ${scene.transition.outgoingDirection.trim()}.`,
-    continuityLock,
+    continuityLock && `Continuity lock (preserve unless explicitly directed otherwise): ${continuityLock}.`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -257,3 +262,4 @@ export function renderBlockingSlatePng(
 
   return canvas.toDataURL('image/png');
 }
+
