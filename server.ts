@@ -566,6 +566,77 @@ Rules:
     }
   });
 
+  // Text-only planning. No image or video generation entitlement is required.
+  app.post('/api/ai/draft-continuity-sequence', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) { res.status(503).json({ error: 'Text planning needs GEMINI_API_KEY. Use the offline scaffold instead.' }); return; }
+    const { idea, durations, continuityBible } = req.body || {};
+    if (typeof idea !== 'string' || !idea.trim() || idea.length > 16000 ||
+        !Array.isArray(durations) || !durations.length || durations.length > 120 ||
+        durations.some((d: unknown) => typeof d !== 'number' || !Number.isFinite(d) || d <= 0)) {
+      res.status(400).json({ error: 'Provide a creative concept and a valid clip schedule.' }); return;
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({ idea, durations, continuityBible }),
+        config: {
+          systemInstruction: 'You are a music-video director. Return exactly one chronological shot for each provided duration, in the given order. Each shot has A start (visible opening state), B connection (specific physical motion within the shot), and C landing (visible ending state). Consecutive shots must progress the story rather than restart it; matching continuous states should agree at the seam, and an intentional location/time jump must be clearly editorial, never teleportation. Respect protected identity, wardrobe, lighting and palette; no invented character revisions. Do not invent lyrics, singing or lip-sync. Keep prompts concrete, not instructions to write prompts.',
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              beats: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: {
+                title: { type: Type.STRING }, startPrompt: { type: Type.STRING },
+                connectionPrompt: { type: Type.STRING }, landingPrompt: { type: Type.STRING },
+                location: { type: Type.STRING }, setting: { type: Type.STRING }, timeOfDay: { type: Type.STRING },
+              }, required: ['title','startPrompt','connectionPrompt','landingPrompt'] } },
+            }, required: ['beats'],
+          },
+        },
+      });
+      const data = JSON.parse(response.text || '{}');
+      if (!Array.isArray(data.beats) || data.beats.length !== durations.length) {
+        res.status(422).json({ error: 'The text model did not return one shot per timed slot. Retry or prepare an offline scaffold.' }); return;
+      }
+      res.json(data);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/ai/refine-continuity-seam', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) { res.status(503).json({ error: 'Text refinement needs GEMINI_API_KEY. The local seam draft remains available.' }); return; }
+    const { seam, outgoing, incoming, continuityBible, maxDurationSeconds } = req.body || {};
+    if (typeof seam?.promptA !== 'string' || !seam.promptA.trim() || typeof seam?.promptC !== 'string' || !seam.promptC.trim() ||
+        !['continuous','editorial'].includes(seam.mode) || typeof maxDurationSeconds !== 'number' || !Number.isFinite(maxDurationSeconds) || maxDurationSeconds < 0) {
+      res.status(400).json({ error: 'Two complete endpoints and a valid seam duration limit are required.' }); return;
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({ seam, outgoing, incoming, continuityBible, maxDurationSeconds }),
+        config: {
+          systemInstruction: 'You are the inter-clip continuity director. A is the outgoing endpoint and C is the incoming start. They are fixed, not editable. Generate only B: the shortest sufficient bridge across the A|C seam, NOT the physical action inside either entire shot. Match pose, momentum, screen direction, lighting, spatial location, soundtrack timing and locked identity. A physically impossible continuous join must be flagged in B; do not teleport or alter endpoints. For an editorial mode supply the explicit cut/match/dissolve direction, never a character morph. Duration is adaptive from 0 to maxDurationSeconds; 0 means direct match/cut, no extra bridge footage. Reserve this duration within the existing timeline, never extend it. Return B and duration only.',
+          responseMimeType: 'application/json',
+          responseSchema: { type: Type.OBJECT, properties: {
+            promptB: { type: Type.STRING }, durationSeconds: { type: Type.NUMBER },
+          }, required: ['promptB','durationSeconds'] },
+        },
+      });
+      const data = JSON.parse(response.text || '{}');
+      if (typeof data.promptB !== 'string' || !data.promptB.trim() || typeof data.durationSeconds !== 'number' || !Number.isFinite(data.durationSeconds)) {
+        res.status(422).json({ error: 'The text model returned an incomplete seam. The current bridge has been preserved.' }); return;
+      }
+      res.json({ promptB: data.promptB, durationSeconds: Math.max(0, Math.min(maxDurationSeconds, data.durationSeconds)) });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -649,3 +720,4 @@ startServer().catch((err) => {
   console.error('Failed to start server:', err);
   process.exit(1);
 });
+

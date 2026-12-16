@@ -7,6 +7,7 @@ import type {
   SceneAsset,
   TransitionTypeOption,
 } from '../types';
+import { readSeam } from './continuityEngine';
 import {
   ASPECT_RATIOS,
   CAMERA_MOVEMENTS,
@@ -899,6 +900,7 @@ export function normalizeSceneRecord(
       type: normalizeTransitionType(transTypeRaw),
       outgoingDirection: outgoingDir,
       incomingDirection: incomingDir,
+      seam: readSeam(isPlainObject(sc.transition) ? sc.transition.seam : undefined),
     },
     approved: Boolean(findKeyInObject(sc, ['approved', 'isApproved', 'locked'])),
     status: previewVideo ? 'rendered' : startP || connP ? 'ready' : 'idle',
@@ -947,3 +949,4 @@ export function parseJsonScript(rawJson: string): ParsedScriptResult {
     stats: computeParseStats(scenes),
   };
 }
+
