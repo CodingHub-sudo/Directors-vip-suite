@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:continuity": "node --import tsx --test tests/continuityEngine.test.ts"
+    "test:continuity": "node --import tsx --test tests/continuityEngine.test.ts",
+    "test:playback": "node --import tsx --test tests/playbackTiming.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

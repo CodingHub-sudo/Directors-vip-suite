@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ContinuityBible, DirectorScene } from '../types';
 import { buildRenderPrompt, downloadTextFile, formatShortTime } from '../utils/studioEngine';
+import { playbackDurationSeconds } from '../utils/playbackTiming';
 
 interface SequencePlayerProps {
   scenes: DirectorScene[];
@@ -72,7 +73,7 @@ export const SequencePlayer: React.FC<SequencePlayerProps> = ({
       return;
     }
 
-    const duration = Math.max(1, activeScene.durationSeconds || 5);
+    const duration = playbackDurationSeconds(activeScene.durationSeconds);
     const tick = (now: number) => {
       if (lastFrameRef.current === null) lastFrameRef.current = now;
       const dt = (now - lastFrameRef.current) / 1000;
